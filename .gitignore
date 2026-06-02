@@ -1,0 +1,30 @@
+# Local environment files
+.env
+.env.*
+!.env.example
+
+# TLS certificates / keys / CSRs / PEM bundles
+*.key
+*.crt
+*.cert
+*.csr
+*.pem
+*.p12
+*.pfx
+*.srl
+
+# Common certificate directories used in this project
+certs/
+mongo/shared/
+
+# Local system / OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+$RECYCLE.BIN/
+.Spotlight-V100/
+.Trashes/
+
+# Editor / IDE metadata
+.vscode/
+.idea/

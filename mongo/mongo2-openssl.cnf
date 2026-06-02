@@ -1,0 +1,21 @@
+[ req ]
+default_bits       = 4096
+prompt             = no
+default_md         = sha256
+distinguished_name = dn
+req_extensions     = req_ext
+
+[ dn ]
+C  = IL
+ST = Center
+L  = Holon
+O  = LocalDev
+OU = MongoReplica
+CN = mongo2
+
+[ req_ext ]
+subjectAltName = @alt_names
+
+[ alt_names ]
+DNS.1 = mongo2
+DNS.2 = localhost

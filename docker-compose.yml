@@ -1,0 +1,91 @@
+version: "3.9"
+
+services:
+  mongo1:
+    build:
+      context: ./mongo
+      dockerfile: mongo1/Dockerfile
+    container_name: mongo1
+    restart: unless-stopped
+    command: ["mongod", "--config", "/etc/mongo/mongod.conf"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: example
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo1_data:/data/db
+
+  mongo2:
+    build:
+      context: ./mongo
+      dockerfile: mongo2/Dockerfile
+    container_name: mongo2
+    restart: unless-stopped
+    command: ["mongod", "--config", "/etc/mongo/mongod.conf"]
+    ports:
+      - "27018:27017"
+    volumes:
+      - mongo2_data:/data/db
+
+  mongo3:
+    build:
+      context: ./mongo
+      dockerfile: mongo3/Dockerfile
+    container_name: mongo3
+    restart: unless-stopped
+    command: ["mongod", "--config", "/etc/mongo/mongod.conf"]
+    ports:
+      - "27019:27017"
+    volumes:
+      - mongo3_data:/data/db
+
+  mongo-init:
+    image: mongo:latest
+    container_name: mongo-init
+    depends_on:
+      - mongo1
+      - mongo2
+      - mongo3
+    volumes:
+      - ./mongo/init-replica.sh:/init-replica.sh:ro
+      - ./mongo/shared/ca.crt:/tls/ca.crt:ro
+    entrypoint: ["/bin/bash", "/init-replica.sh"]
+    restart: "no"
+
+  server:
+    build: ./server
+    container_name: server
+    restart: unless-stopped
+    environment:
+      PORT: 3000
+      MONGO_URL: mongodb://appuser:appsecret@mongo1:27017,mongo2:27017,mongo3:27017/appdb?replicaSet=rs0&authSource=appdb&tls=true
+      MONGO_CA_FILE: /app/mongo-certs/ca.crt
+    depends_on:
+      - mongo-init
+    volumes:
+      - ./mongo/shared/ca.crt:/app/mongo-certs/ca.crt:ro
+
+  client:
+    build: ./client
+    container_name: client
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:latest
+    container_name: nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./certs:/etc/nginx/certs:ro
+    depends_on:
+      - server
+      - client
+
+volumes:
+  mongo1_data:
+  mongo2_data:
+  mongo3_data:
