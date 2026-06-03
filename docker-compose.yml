@@ -17,6 +17,19 @@ services:
       - "27017:27017"
     volumes:
       - mongo1_data:/data/db
+    healthcheck:
+      test: >-
+        mongosh --tls --tlsCAFile /etc/ssl/ca.crt
+        -u "$$MONGO_INITDB_ROOT_USERNAME"
+        -p "$$MONGO_INITDB_ROOT_PASSWORD"
+        --authenticationDatabase admin
+        --quiet
+        --eval "db.adminCommand('ping').ok"
+        mongodb://localhost:27017/admin | grep 1
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
 
   mongo2:
     build:
@@ -50,9 +63,12 @@ services:
     image: mongo:latest
     container_name: mongo-init
     depends_on:
-      - mongo1
-      - mongo2
-      - mongo3
+      mongo1:
+        condition: service_healthy
+      mongo2:
+        condition: service_started
+      mongo3:
+        condition: service_started
     environment:
       MONGO_ROOT_USERNAME: ${MONGO_ROOT_USERNAME}
       MONGO_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
@@ -76,9 +92,12 @@ services:
       MONGO_HOSTS: ${MONGO_HOSTS}
       MONGO_CA_FILE: /app/mongo-certs/ca.crt
     depends_on:
-      - mongo-init
+      mongo1:
+        condition: service_healthy
+      mongo-init:
+        condition: service_completed_successfully
     volumes:
-      - ./mongo/secrets/shared/ca.crt:/app/mongo-certs/ca.crt:ro
+      - ./mongo/secrets/shared:/app/mongo-certs:ro
 
   client:
     build: ./client
