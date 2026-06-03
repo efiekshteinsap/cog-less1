@@ -11,3 +11,4 @@ RUN chmod 400 /etc/mongo/keyfile \
     && chmod 600 /etc/ssl/mongo.pem \
     && chmod 644 /etc/ssl/ca.crt \
     && chmod 644 /etc/mongo/mongod.conf
+	

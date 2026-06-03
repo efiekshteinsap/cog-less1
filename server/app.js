@@ -5,8 +5,17 @@ const app = express();
 app.use(express.json());
 
 const PORT = process.env.PORT || 3000;
-const MONGO_URL = process.env.MONGO_URL;
+
+const APP_DB_NAME = process.env.APP_DB_NAME;
+const APP_DB_USER = process.env.APP_DB_USER;
+const APP_DB_PASSWORD = process.env.APP_DB_PASSWORD;
+const MONGO_REPLICA_SET_NAME = process.env.MONGO_REPLICA_SET_NAME;
+const MONGO_HOSTS = process.env.MONGO_HOSTS;
 const MONGO_CA_FILE = process.env.MONGO_CA_FILE;
+
+const MONGO_URL =
+  `mongodb://${encodeURIComponent(APP_DB_USER)}:${encodeURIComponent(APP_DB_PASSWORD)}` +
+  `@${MONGO_HOSTS}/${APP_DB_NAME}?replicaSet=${MONGO_REPLICA_SET_NAME}&authSource=${APP_DB_NAME}&tls=true`;
 
 let db;
 
@@ -18,7 +27,7 @@ async function connectToMongo() {
     });
 
     await client.connect();
-    db = client.db("appdb");
+    db = client.db(APP_DB_NAME);
     console.log("✅ Connected securely to MongoDB replica set");
   } catch (err) {
     console.error("❌ Mongo connection failed:", err.message);
@@ -42,7 +51,6 @@ app.get("/api/items", async (req, res) => {
 app.post("/api/items", async (req, res) => {
   try {
     const { text } = req.body;
-
     if (!text || !text.trim()) {
       return res.status(400).json({ error: "text is required" });
     }
