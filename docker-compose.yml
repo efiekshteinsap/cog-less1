@@ -18,14 +18,16 @@ services:
     volumes:
       - mongo1_data:/data/db
     healthcheck:
-      test: >-
-        mongosh --tls --tlsCAFile /etc/ssl/ca.crt
-        -u "$$MONGO_INITDB_ROOT_USERNAME"
-        -p "$$MONGO_INITDB_ROOT_PASSWORD"
-        --authenticationDatabase admin
-        --quiet
-        --eval "db.adminCommand('ping').ok"
-        mongodb://localhost:27017/admin | grep 1
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --tls --tlsCAFile /etc/ssl/ca.crt
+          -u "$$MONGO_INITDB_ROOT_USERNAME"
+          -p "$$MONGO_INITDB_ROOT_PASSWORD"
+          --authenticationDatabase admin
+          --quiet
+          --eval "db.adminCommand('ping').ok"
+          mongodb://localhost:27017/admin | grep 1
       interval: 10s
       timeout: 5s
       retries: 12
@@ -79,6 +81,201 @@ services:
     entrypoint: ["/bin/bash", "/init-replica.sh"]
     restart: "no"
 
+  redis-master:
+    image: redis:latest
+    container_name: redis-master
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --bind
+      - 0.0.0.0
+      - --protected-mode
+      - "no"
+      - --appendonly
+      - "yes"
+      - --requirepass
+      - ${REDIS_PASSWORD}
+      - --masterauth
+      - ${REDIS_PASSWORD}
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - redis-cli -a ${REDIS_PASSWORD} ping | grep PONG
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  redis-replica1:
+    image: redis:latest
+    container_name: redis-replica1
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --bind
+      - 0.0.0.0
+      - --protected-mode
+      - "no"
+      - --appendonly
+      - "yes"
+      - --requirepass
+      - ${REDIS_PASSWORD}
+      - --masterauth
+      - ${REDIS_PASSWORD}
+      - --replicaof
+      - redis-master
+      - "6379"
+    ports:
+      - "6380:6379"
+    depends_on:
+      redis-master:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - redis-cli -a ${REDIS_PASSWORD} ping | grep PONG
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  redis-replica2:
+    image: redis:latest
+    container_name: redis-replica2
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --bind
+      - 0.0.0.0
+      - --protected-mode
+      - "no"
+      - --appendonly
+      - "yes"
+      - --requirepass
+      - ${REDIS_PASSWORD}
+      - --masterauth
+      - ${REDIS_PASSWORD}
+      - --replicaof
+      - redis-master
+      - "6379"
+    ports:
+      - "6381:6379"
+    depends_on:
+      redis-master:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - redis-cli -a ${REDIS_PASSWORD} ping | grep PONG
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  redis-sentinel1:
+    image: redis:latest
+    container_name: redis-sentinel1
+    restart: unless-stopped
+    entrypoint:
+      - sh
+      - -c
+      - |
+        cat >/tmp/sentinel.conf <<EOF
+        port 26379
+        bind 0.0.0.0
+        protected-mode no
+        dir /tmp
+        logfile ""
+        requirepass ${REDIS_SENTINEL_PASSWORD}
+        sentinel monitor ${REDIS_MASTER_NAME} redis-master 6379 2
+        sentinel auth-pass ${REDIS_MASTER_NAME} ${REDIS_PASSWORD}
+        sentinel resolve-hostnames yes
+        sentinel announce-hostnames yes
+        sentinel down-after-milliseconds ${REDIS_MASTER_NAME} 5000
+        sentinel failover-timeout ${REDIS_MASTER_NAME} 10000
+        sentinel parallel-syncs ${REDIS_MASTER_NAME} 1
+        EOF
+        exec redis-server /tmp/sentinel.conf --sentinel
+    ports:
+      - "26379:26379"
+    depends_on:
+      redis-master:
+        condition: service_healthy
+      redis-replica1:
+        condition: service_healthy
+      redis-replica2:
+        condition: service_healthy
+
+  redis-sentinel2:
+    image: redis:latest
+    container_name: redis-sentinel2
+    restart: unless-stopped
+    entrypoint:
+      - sh
+      - -c
+      - |
+        cat >/tmp/sentinel.conf <<EOF
+        port 26379
+        bind 0.0.0.0
+        protected-mode no
+        dir /tmp
+        logfile ""
+        requirepass ${REDIS_SENTINEL_PASSWORD}
+        sentinel monitor ${REDIS_MASTER_NAME} redis-master 6379 2
+        sentinel auth-pass ${REDIS_MASTER_NAME} ${REDIS_PASSWORD}
+        sentinel resolve-hostnames yes
+        sentinel announce-hostnames yes
+        sentinel down-after-milliseconds ${REDIS_MASTER_NAME} 5000
+        sentinel failover-timeout ${REDIS_MASTER_NAME} 10000
+        sentinel parallel-syncs ${REDIS_MASTER_NAME} 1
+        EOF
+        exec redis-server /tmp/sentinel.conf --sentinel
+    ports:
+      - "26380:26379"
+    depends_on:
+      redis-master:
+        condition: service_healthy
+      redis-replica1:
+        condition: service_healthy
+      redis-replica2:
+        condition: service_healthy
+
+  redis-sentinel3:
+    image: redis:latest
+    container_name: redis-sentinel3
+    restart: unless-stopped
+    entrypoint:
+      - sh
+      - -c
+      - |
+        cat >/tmp/sentinel.conf <<EOF
+        port 26379
+        bind 0.0.0.0
+        protected-mode no
+        dir /tmp
+        logfile ""
+        requirepass ${REDIS_SENTINEL_PASSWORD}
+        sentinel monitor ${REDIS_MASTER_NAME} redis-master 6379 2
+        sentinel auth-pass ${REDIS_MASTER_NAME} ${REDIS_PASSWORD}
+        sentinel resolve-hostnames yes
+        sentinel announce-hostnames yes
+        sentinel down-after-milliseconds ${REDIS_MASTER_NAME} 5000
+        sentinel failover-timeout ${REDIS_MASTER_NAME} 10000
+        sentinel parallel-syncs ${REDIS_MASTER_NAME} 1
+        EOF
+        exec redis-server /tmp/sentinel.conf --sentinel
+    ports:
+      - "26381:26379"
+    depends_on:
+      redis-master:
+        condition: service_healthy
+      redis-replica1:
+        condition: service_healthy
+      redis-replica2:
+        condition: service_healthy
+
   server:
     build: ./server
     container_name: server
@@ -91,11 +288,22 @@ services:
       MONGO_REPLICA_SET_NAME: ${MONGO_REPLICA_SET_NAME}
       MONGO_HOSTS: ${MONGO_HOSTS}
       MONGO_CA_FILE: /app/mongo-certs/ca.crt
+      REDIS_MASTER_NAME: ${REDIS_MASTER_NAME}
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      REDIS_SENTINEL_PASSWORD: ${REDIS_SENTINEL_PASSWORD}
+      REDIS_SENTINELS: ${REDIS_SENTINELS}
+      CACHE_TTL_SECONDS: ${CACHE_TTL_SECONDS}
     depends_on:
       mongo1:
         condition: service_healthy
       mongo-init:
         condition: service_completed_successfully
+      redis-sentinel1:
+        condition: service_started
+      redis-sentinel2:
+        condition: service_started
+      redis-sentinel3:
+        condition: service_started
     volumes:
       - ./mongo/secrets/shared:/app/mongo-certs:ro
 
